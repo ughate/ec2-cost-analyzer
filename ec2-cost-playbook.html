@@ -1,0 +1,1227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>EC2 Cost Playbook</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600;700&display=swap');
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:      #080b12;
+    --surface: #0d111a;
+    --card:    #111827;
+    --border:  #1a2235;
+    --muted:   #374151;
+    --sub:     #4b6080;
+    --dim:     #6b7280;
+    --text:    #e2e8f0;
+    --green:   #10b981;
+    --amber:   #f59e0b;
+    --red:     #ef4444;
+    --blue:    #3b82f6;
+    --violet:  #8b5cf6;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'IBM Plex Mono', 'Courier New', monospace;
+    min-height: 100vh;
+    font-size: 13px;
+  }
+
+  /* ── SCROLLBAR ── */
+  ::-webkit-scrollbar { width: 5px; height: 5px; }
+  ::-webkit-scrollbar-track { background: var(--surface); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+  /* ── HEADER ── */
+  header {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 0 28px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 56px;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+
+  .logo { display: flex; align-items: center; gap: 12px; }
+  .logo-icon {
+    width: 34px; height: 34px; border-radius: 8px;
+    background: linear-gradient(135deg, #f59e0b, #ef4444);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px; flex-shrink: 0;
+  }
+  .logo-title { font-weight: 800; font-size: 14px; letter-spacing: -0.3px; }
+  .badge-offline {
+    margin-left: 10px; font-size: 9px; padding: 2px 8px;
+    background: rgba(16,185,129,0.12); border: 1px solid rgba(16,185,129,0.3);
+    border-radius: 20px; color: var(--green); font-weight: 700;
+  }
+
+  /* step pills */
+  .step-pills { display: flex; align-items: center; gap: 6px; }
+  .step-pill {
+    padding: 4px 14px; border-radius: 20px; border: 1px solid var(--border);
+    background: none; color: var(--sub); font-size: 10px; font-family: inherit;
+    cursor: pointer; font-weight: 400; transition: all 0.15s;
+  }
+  .step-pill.active {
+    background: rgba(245,158,11,0.15); border-color: var(--amber);
+    color: var(--amber); font-weight: 700;
+  }
+  .step-sep { color: var(--border); font-size: 14px; }
+
+  .credit { font-size: 9px; color: #2d3d55; }
+
+  /* ── MAIN ── */
+  .main { max-width: 1000px; margin: 0 auto; padding: 28px 20px; }
+
+  /* ── PAGE ── */
+  .page { display: none; animation: fadeIn 0.3s ease; }
+  .page.active { display: block; }
+  @keyframes fadeIn { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:translateY(0); } }
+
+  /* ── STEP CARDS ── */
+  .how-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 10px; margin-bottom: 22px; }
+  .how-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 10px; padding: 14px;
+  }
+  .how-step { font-size: 9px; color: var(--amber); font-weight: 700; margin-bottom: 6px; }
+  .how-icon { font-size: 20px; margin-bottom: 6px; }
+  .how-title { font-size: 11px; font-weight: 700; color: var(--text); margin-bottom: 4px; }
+  .how-body { font-size: 10px; color: var(--sub); line-height: 1.5; }
+
+  /* ── SCRIPT BLOCK ── */
+  .script-box {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; overflow: hidden;
+  }
+  .script-header {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 10px 18px; border-bottom: 1px solid var(--border);
+    background: rgba(255,255,255,0.015);
+  }
+  .script-dots { display: flex; gap: 5px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; }
+  .script-filename { font-size: 11px; color: var(--sub); margin-left: 10px; }
+  .script-meta { font-size: 10px; color: #2d3d55; }
+  .script-pre {
+    margin: 0; padding: 20px;
+    font-size: 11px; color: #7dd3a8;
+    background: #060911;
+    overflow-x: auto; max-height: 400px;
+    line-height: 1.75; white-space: pre;
+    font-family: 'IBM Plex Mono', monospace;
+  }
+
+  /* ── BUTTONS ── */
+  .btn-copy {
+    padding: 6px 20px; border-radius: 8px;
+    background: rgba(245,158,11,0.12); border: 1px solid rgba(245,158,11,0.4);
+    color: var(--amber); font-size: 11px; font-weight: 700; font-family: inherit;
+    cursor: pointer; transition: all 0.2s;
+  }
+  .btn-copy.copied {
+    background: rgba(16,185,129,0.15); border-color: var(--green); color: var(--green);
+  }
+  .btn-primary {
+    width: 100%; margin-top: 14px; padding: 14px;
+    background: linear-gradient(135deg, #f59e0b, #ef4444);
+    color: #000; border: none; border-radius: 10px;
+    font-size: 13px; font-weight: 800; font-family: inherit;
+    cursor: pointer; letter-spacing: 0.3px; transition: opacity 0.2s;
+  }
+  .btn-primary:hover { opacity: 0.9; }
+  .btn-primary:disabled { background: var(--border); color: var(--sub); cursor: not-allowed; opacity: 1; }
+  .btn-ghost {
+    background: none; border: 1px solid var(--border);
+    color: var(--sub); padding: 5px 12px; border-radius: 7px;
+    font-size: 10px; font-family: inherit; cursor: pointer;
+  }
+  .btn-ghost:hover { border-color: var(--dim); color: var(--dim); }
+
+  /* ── INPUT PANEL ── */
+  .input-panel {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 14px; overflow: hidden; margin-bottom: 24px;
+  }
+  .input-header {
+    padding: 12px 20px; border-bottom: 1px solid var(--border);
+    display: flex; justify-content: space-between; align-items: center;
+    background: rgba(255,255,255,0.015);
+  }
+  .input-label { font-size: 11px; color: var(--sub); }
+  .input-label code { color: var(--amber); }
+  .input-actions { display: flex; gap: 8px; align-items: center; }
+  .char-count { font-size: 9px; color: var(--green); }
+  textarea {
+    width: 100%; min-height: 180px;
+    background: #060911; border: none; outline: none;
+    color: #7dd3a8; font-size: 12px;
+    font-family: 'IBM Plex Mono', monospace; padding: 18px 20px;
+    resize: vertical; line-height: 1.8;
+  }
+  textarea::placeholder { color: #263047; }
+  .input-footer { padding: 14px 20px; border-top: 1px solid var(--border); }
+
+  .error-box {
+    margin: 0 20px 14px;
+    background: rgba(239,68,68,0.08); border: 1px solid rgba(239,68,68,0.2);
+    border-radius: 8px; padding: 10px 14px;
+    font-size: 11px; color: var(--red); display: none;
+  }
+
+  /* ── RESULTS ── */
+  #results { display: none; }
+
+  /* summary row */
+  .summary-row {
+    display: grid;
+    grid-template-columns: auto 1fr auto auto auto;
+    gap: 12px; align-items: center; margin-bottom: 20px;
+  }
+  .grade-box {
+    width: 72px; height: 72px; border-radius: 14px;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center; flex-shrink: 0;
+  }
+  .grade-letter { font-size: 30px; font-weight: 900; line-height: 1; }
+  .grade-label { font-size: 8px; color: var(--sub); margin-top: 3px; }
+
+  .inst-title { font-size: 15px; font-weight: 700; color: #f1f5f9; margin-bottom: 4px; }
+  .inst-sub { font-size: 11px; color: var(--sub); margin-bottom: 8px; }
+  .badges { display: flex; gap: 8px; flex-wrap: wrap; }
+  .badge {
+    font-size: 9px; padding: 2px 10px; border-radius: 20px; font-weight: 700;
+  }
+  .badge-red { background: rgba(239,68,68,0.12); border: 1px solid rgba(239,68,68,0.3); color: var(--red); }
+  .badge-amber { background: rgba(245,158,11,0.12); border: 1px solid rgba(245,158,11,0.3); color: var(--amber); }
+  .badge-green { background: rgba(16,185,129,0.1); border: 1px solid rgba(16,185,129,0.25); color: var(--green); }
+
+  .stat-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 10px; padding: 12px 16px; text-align: right;
+  }
+  .stat-label { font-size: 9px; color: var(--sub); margin-bottom: 4px; }
+  .stat-val { font-size: 18px; font-weight: 800; }
+
+  /* snapshot metrics */
+  .snapshot-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 10px; margin-bottom: 20px; }
+  .snap-card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 10px; padding: 14px 16px;
+  }
+  .snap-card.warn { border-color: rgba(239,68,68,0.35); }
+  .snap-label { font-size: 10px; color: var(--sub); margin-bottom: 6px; }
+  .snap-val { font-size: 18px; font-weight: 700; }
+  .snap-warn { font-size: 9px; color: var(--red); margin-top: 3px; }
+
+  /* tabs */
+  .tabs { display: flex; border-bottom: 1px solid var(--border); margin-bottom: 20px; }
+  .tab-btn {
+    padding: 10px 22px; background: none; border: none;
+    border-bottom: 2px solid transparent;
+    color: var(--sub); font-size: 12px; font-weight: 400;
+    font-family: inherit; cursor: pointer; transition: all 0.15s;
+  }
+  .tab-btn.active { border-bottom-color: var(--amber); color: var(--amber); font-weight: 700; }
+
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+
+  /* filter pills */
+  .filter-row { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+  .filter-pill {
+    padding: 5px 14px; background: var(--surface);
+    border: 1px solid var(--border); color: var(--sub);
+    border-radius: 20px; font-size: 10px; font-family: inherit;
+    font-weight: 400; cursor: pointer; text-transform: capitalize; transition: all 0.15s;
+  }
+  .filter-pill.active {
+    background: rgba(245,158,11,0.15); border-color: var(--amber);
+    color: var(--amber); font-weight: 700;
+  }
+
+  /* finding card */
+  .findings-list { display: flex; flex-direction: column; gap: 10px; }
+  .finding {
+    border-radius: 10px; padding: 16px 18px;
+    border-left-width: 3px; border-left-style: solid;
+    border-top: 1px solid; border-right: 1px solid; border-bottom: 1px solid;
+  }
+  .finding-header {
+    display: flex; justify-content: space-between;
+    align-items: flex-start; margin-bottom: 8px; gap: 12px;
+  }
+  .finding-title-row { display: flex; gap: 8px; align-items: center; }
+  .finding-title { font-size: 13px; font-weight: 700; color: #f1f5f9; }
+  .finding-tags { display: flex; gap: 6px; flex-shrink: 0; }
+  .tag {
+    font-size: 9px; padding: 2px 8px; border-radius: 20px;
+    font-weight: 700; text-transform: uppercase; letter-spacing: 0.3px; white-space: nowrap;
+  }
+  .finding-detail { font-size: 12px; color: #94a3b8; line-height: 1.7; margin-bottom: 10px; }
+  .finding-action {
+    background: rgba(0,0,0,0.3); border-radius: 6px; padding: 8px 12px;
+    display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  }
+  .action-text { font-size: 11px; color: #cbd5e1; line-height: 1.6; }
+  .action-label { font-size: 9px; color: var(--sub); }
+  .action-saving { font-size: 13px; font-weight: 800; color: var(--green); flex-shrink: 0; }
+
+  /* grid helpers */
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+  .flex-col { display: flex; flex-direction: column; gap: 16px; }
+
+  /* panel */
+  .panel {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; padding: 18px;
+  }
+  .panel-title {
+    font-size: 10px; font-weight: 700; color: var(--sub);
+    letter-spacing: 0.8px; text-transform: uppercase; margin-bottom: 14px;
+  }
+
+  /* scenario row */
+  .scenario { padding: 14px 0; border-bottom: 1px solid var(--border); }
+  .scenario:last-child { border-bottom: none; }
+  .scenario-header { display: flex; justify-content: space-between; margin-bottom: 6px; }
+  .scenario-name { font-size: 12px; font-weight: 700; color: var(--text); }
+  .scenario-note { font-size: 10px; color: var(--sub); margin-top: 2px; }
+  .scenario-right { text-align: right; }
+  .scenario-price { font-size: 14px; font-weight: 800; }
+  .scenario-save { font-size: 10px; color: var(--green); }
+  .bar-track { height: 4px; background: var(--border); border-radius: 4px; overflow: hidden; margin-top: 4px; }
+  .bar-fill { height: 100%; border-radius: 4px; transition: width 0.8s ease; }
+
+  /* metric row */
+  .metric { padding: 8px 0; border-bottom: 1px solid var(--border); }
+  .metric:last-child { border-bottom: none; }
+  .metric-row { display: flex; justify-content: space-between; font-size: 11px; margin-bottom: 4px; }
+  .metric-label { color: var(--sub); }
+  .metric-val { color: var(--text); font-weight: 600; }
+  .metric-bar { height: 3px; background: var(--border); border-radius: 3px; overflow: hidden; }
+  .metric-bar-fill { height: 100%; border-radius: 3px; }
+
+  /* disk item */
+  .disk-item { padding: 10px 0; border-bottom: 1px solid var(--border); }
+  .disk-item:last-child { border-bottom: none; }
+  .disk-row { display: flex; justify-content: space-between; font-size: 11px; margin-bottom: 6px; }
+
+  /* annual badge */
+  .annual-badge {
+    margin-top: 12px; padding: 14px; text-align: center;
+    background: rgba(16,185,129,0.06); border: 1px solid rgba(16,185,129,0.2);
+    border-radius: 8px;
+  }
+  .annual-label { font-size: 10px; color: var(--sub); margin-bottom: 4px; }
+  .annual-val { font-size: 28px; font-weight: 900; color: var(--green); }
+
+  /* over-prov alert */
+  .over-alert {
+    background: rgba(239,68,68,0.07); border: 1px solid rgba(239,68,68,0.25);
+    border-radius: 12px; padding: 16px 20px;
+    display: none; gap: 14px; align-items: center; margin-top: 16px;
+  }
+  .over-alert-icon { font-size: 28px; flex-shrink: 0; }
+  .over-alert-title { font-size: 13px; color: var(--red); font-weight: 700; margin-bottom: 4px; }
+  .over-alert-body { font-size: 12px; color: #94a3b8; }
+
+  .no-findings { text-align: center; padding: 40px; color: var(--sub); font-size: 12px; }
+
+  /* ── page title ── */
+  .page-title { text-align: center; margin-bottom: 28px; }
+  .page-title h2 {
+    font-size: 20px; font-weight: 800; margin-bottom: 8px;
+    background: linear-gradient(90deg, #f59e0b, #ef4444);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .page-title p { color: var(--sub); font-size: 12px; }
+
+  @media (max-width: 700px) {
+    .how-grid { grid-template-columns: 1fr 1fr; }
+    .summary-row { grid-template-columns: auto 1fr; }
+    .stat-card { display: none; }
+    .grid-2 { grid-template-columns: 1fr; }
+    .snapshot-grid { grid-template-columns: 1fr 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ── HEADER ── -->
+<header>
+  <div class="logo">
+    <div class="logo-icon">💸</div>
+    <div>
+      <span class="logo-title">EC2 Cost Playbook</span>
+      <span class="badge-offline">OFFLINE</span>
+    </div>
+  </div>
+
+  <div class="step-pills">
+    <button class="step-pill active" id="pill-script" onclick="showPage('script')">1 · Get Script</button>
+    <span class="step-sep">›</span>
+    <button class="step-pill" id="pill-analyse" onclick="showPage('analyse')">2 · Analyse</button>
+  </div>
+
+  <div class="credit">Created by Umesh Ghate</div>
+</header>
+
+<!-- ── MAIN ── -->
+<div class="main">
+
+  <!-- ════ PAGE: SCRIPT ════ -->
+  <div class="page active" id="page-script">
+    <div class="page-title">
+      <h2>Step 1 — Run this script on your EC2</h2>
+      <p>Copy → SSH into your EC2 → paste &amp; run → copy JSON output → go to Step 2</p>
+    </div>
+
+    <div class="how-grid">
+      <div class="how-card">
+        <div class="how-step">STEP 01</div>
+        <div class="how-icon">📋</div>
+        <div class="how-title">Copy Script</div>
+        <div class="how-body">Click the Copy Script button in the panel below</div>
+      </div>
+      <div class="how-card">
+        <div class="how-step">STEP 02</div>
+        <div class="how-icon">🖥️</div>
+        <div class="how-title">SSH to EC2</div>
+        <div class="how-body">ssh ec2-user@&lt;your-ip&gt;</div>
+      </div>
+      <div class="how-card">
+        <div class="how-step">STEP 03</div>
+        <div class="how-icon">▶</div>
+        <div class="how-title">Paste &amp; Run</div>
+        <div class="how-body">Paste the script and press Enter</div>
+      </div>
+      <div class="how-card">
+        <div class="how-step">STEP 04</div>
+        <div class="how-icon">📥</div>
+        <div class="how-title">Paste Output</div>
+        <div class="how-body">Copy the JSON output, go to Step 2</div>
+      </div>
+    </div>
+
+    <div class="script-box">
+      <div class="script-header">
+        <div style="display:flex;align-items:center;gap:10px">
+          <div class="script-dots">
+            <div class="dot" style="background:#ef4444"></div>
+            <div class="dot" style="background:#f59e0b"></div>
+            <div class="dot" style="background:#10b981"></div>
+          </div>
+          <span class="script-filename">collect_ec2.sh</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:12px">
+          <span class="script-meta">🔒 No credentials · reads /proc + metadata only</span>
+          <button class="btn-copy" id="copyBtn" onclick="copyScript()">Copy Script</button>
+        </div>
+      </div>
+      <pre class="script-pre" id="scriptContent"></pre>
+    </div>
+
+    <button class="btn-primary" onclick="showPage('analyse')">
+      Done — Go to Step 2: Paste &amp; Analyse →
+    </button>
+  </div>
+
+  <!-- ════ PAGE: ANALYSE ════ -->
+  <div class="page" id="page-analyse">
+
+    <!-- Input Panel -->
+    <div class="input-panel">
+      <div class="input-header">
+        <span class="input-label">Paste JSON output from <code>collect_ec2.sh</code></span>
+        <div class="input-actions">
+          <button class="btn-ghost" onclick="loadSample()">Load Sample</button>
+          <span class="char-count" id="charCount"></span>
+        </div>
+      </div>
+      <textarea id="jsonInput"
+        placeholder='{ "collector_version": "1.0", "instance": { ... } }'
+        oninput="onInput()"></textarea>
+      <div class="error-box" id="errorBox"></div>
+      <div class="input-footer">
+        <button class="btn-primary" id="analyseBtn" onclick="runAnalysis()" disabled>
+          ▶ Run Offline Playbook Analysis
+        </button>
+      </div>
+    </div>
+
+    <!-- Results -->
+    <div id="results">
+
+      <!-- Summary Row -->
+      <div class="summary-row">
+        <div class="grade-box" id="gradeBox">
+          <div class="grade-letter" id="gradeLetter"></div>
+          <div class="grade-label">EFFICIENCY</div>
+        </div>
+        <div>
+          <div class="inst-title" id="instTitle"></div>
+          <div class="inst-sub" id="instSub"></div>
+          <div class="badges" id="instBadges"></div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Current/mo</div>
+          <div class="stat-val" id="statCurrent" style="color:#ef4444"></div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Best Save/mo</div>
+          <div class="stat-val" id="statSave" style="color:#10b981"></div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Save/year</div>
+          <div class="stat-val" id="statYear" style="color:#f59e0b"></div>
+        </div>
+      </div>
+
+      <!-- Snapshot -->
+      <div class="snapshot-grid" id="snapshotGrid"></div>
+
+      <!-- Tabs -->
+      <div class="tabs">
+        <button class="tab-btn active" onclick="showTab('findings')">📋 Findings</button>
+        <button class="tab-btn" onclick="showTab('savings')">💰 Savings</button>
+        <button class="tab-btn" onclick="showTab('metrics')">📊 Metrics</button>
+      </div>
+
+      <!-- TAB: FINDINGS -->
+      <div class="tab-panel active" id="tab-findings">
+        <div class="filter-row" id="filterRow"></div>
+        <div class="findings-list" id="findingsList"></div>
+      </div>
+
+      <!-- TAB: SAVINGS -->
+      <div class="tab-panel" id="tab-savings">
+        <div class="grid-2">
+          <div class="panel">
+            <div class="panel-title">💰 Purchase Scenarios</div>
+            <div id="scenariosList"></div>
+          </div>
+          <div class="flex-col">
+            <div class="panel">
+              <div class="panel-title">📅 Annual Projection</div>
+              <div id="annualList"></div>
+              <div class="annual-badge">
+                <div class="annual-label">MAX ANNUAL SAVINGS</div>
+                <div class="annual-val" id="annualMax"></div>
+              </div>
+            </div>
+            <div class="panel">
+              <div class="panel-title">⚡ Quick Wins (Low Effort)</div>
+              <div id="quickWins"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB: METRICS -->
+      <div class="tab-panel" id="tab-metrics">
+        <div class="grid-2">
+          <div class="panel">
+            <div class="panel-title">⚡ Compute</div>
+            <div id="metricCompute"></div>
+          </div>
+          <div class="flex-col">
+            <div class="panel">
+              <div class="panel-title">💽 Disk</div>
+              <div id="metricDisk"></div>
+            </div>
+            <div class="panel">
+              <div class="panel-title">🌐 Network</div>
+              <div id="metricNetwork"></div>
+            </div>
+            <div class="panel">
+              <div class="panel-title">🏷️ Instance Info</div>
+              <div id="metricInstance"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Over-provisioned alert -->
+      <div class="over-alert" id="overAlert">
+        <div class="over-alert-icon">🚨</div>
+        <div>
+          <div class="over-alert-title">Over-Provisioned — Immediate Rightsizing Recommended</div>
+          <div class="over-alert-body" id="overAlertBody"></div>
+        </div>
+      </div>
+
+    </div><!-- /results -->
+  </div><!-- /page-analyse -->
+
+</div><!-- /main -->
+
+<script>
+// ─── PRICING ─────────────────────────────────────────────────────────────────
+const PRICING = {
+  "t2.nano":     {od:0.0058, spot:0.0018,ri1:0.0037,ri3:0.0026,vcpu:1, ram:0.5},
+  "t2.micro":    {od:0.0116, spot:0.0035,ri1:0.0073,ri3:0.0052,vcpu:1, ram:1},
+  "t2.small":    {od:0.023,  spot:0.007, ri1:0.0146,ri3:0.0104,vcpu:1, ram:2},
+  "t2.medium":   {od:0.0464, spot:0.014, ri1:0.0292,ri3:0.0208,vcpu:2, ram:4},
+  "t2.large":    {od:0.0928, spot:0.028, ri1:0.0584,ri3:0.0416,vcpu:2, ram:8},
+  "t2.xlarge":   {od:0.1856, spot:0.056, ri1:0.1168,ri3:0.0832,vcpu:4, ram:16},
+  "t2.2xlarge":  {od:0.3712, spot:0.111, ri1:0.2336,ri3:0.1664,vcpu:8, ram:32},
+  "t3.nano":     {od:0.0052, spot:0.0016,ri1:0.0033,ri3:0.0024,vcpu:2, ram:0.5},
+  "t3.micro":    {od:0.0104, spot:0.0031,ri1:0.0066,ri3:0.0047,vcpu:2, ram:1},
+  "t3.small":    {od:0.0208, spot:0.0062,ri1:0.0132,ri3:0.0094,vcpu:2, ram:2},
+  "t3.medium":   {od:0.0416, spot:0.0125,ri1:0.0264,ri3:0.0188,vcpu:2, ram:4},
+  "t3.large":    {od:0.0832, spot:0.025, ri1:0.0528,ri3:0.0376,vcpu:2, ram:8},
+  "t3.xlarge":   {od:0.1664, spot:0.05,  ri1:0.1056,ri3:0.0752,vcpu:4, ram:16},
+  "t3.2xlarge":  {od:0.3328, spot:0.1,   ri1:0.2112,ri3:0.1504,vcpu:8, ram:32},
+  "t3a.small":   {od:0.0188, spot:0.006, ri1:0.012, ri3:0.0085,vcpu:2, ram:2},
+  "t3a.medium":  {od:0.0376, spot:0.011, ri1:0.0238,ri3:0.017, vcpu:2, ram:4},
+  "t3a.large":   {od:0.0752, spot:0.023, ri1:0.0476,ri3:0.034, vcpu:2, ram:8},
+  "t3a.xlarge":  {od:0.1504, spot:0.045, ri1:0.0952,ri3:0.068, vcpu:4, ram:16},
+  "m5.large":    {od:0.096,  spot:0.029, ri1:0.061, ri3:0.043, vcpu:2, ram:8},
+  "m5.xlarge":   {od:0.192,  spot:0.058, ri1:0.122, ri3:0.086, vcpu:4, ram:16},
+  "m5.2xlarge":  {od:0.384,  spot:0.115, ri1:0.244, ri3:0.173, vcpu:8, ram:32},
+  "m5.4xlarge":  {od:0.768,  spot:0.23,  ri1:0.488, ri3:0.346, vcpu:16,ram:64},
+  "m6i.large":   {od:0.096,  spot:0.029, ri1:0.058, ri3:0.041, vcpu:2, ram:8},
+  "m6i.xlarge":  {od:0.192,  spot:0.058, ri1:0.116, ri3:0.082, vcpu:4, ram:16},
+  "m6i.2xlarge": {od:0.384,  spot:0.115, ri1:0.232, ri3:0.164, vcpu:8, ram:32},
+  "c5.large":    {od:0.085,  spot:0.026, ri1:0.054, ri3:0.038, vcpu:2, ram:4},
+  "c5.xlarge":   {od:0.17,   spot:0.051, ri1:0.108, ri3:0.076, vcpu:4, ram:8},
+  "c5.2xlarge":  {od:0.34,   spot:0.102, ri1:0.216, ri3:0.153, vcpu:8, ram:16},
+  "c5.4xlarge":  {od:0.68,   spot:0.204, ri1:0.432, ri3:0.306, vcpu:16,ram:32},
+  "c6i.large":   {od:0.085,  spot:0.026, ri1:0.051, ri3:0.036, vcpu:2, ram:4},
+  "c6i.xlarge":  {od:0.17,   spot:0.051, ri1:0.102, ri3:0.072, vcpu:4, ram:8},
+  "r5.large":    {od:0.126,  spot:0.038, ri1:0.08,  ri3:0.057, vcpu:2, ram:16},
+  "r5.xlarge":   {od:0.252,  spot:0.076, ri1:0.16,  ri3:0.114, vcpu:4, ram:32},
+  "r5.2xlarge":  {od:0.504,  spot:0.151, ri1:0.32,  ri3:0.227, vcpu:8, ram:64},
+  "r6i.large":   {od:0.126,  spot:0.038, ri1:0.076, ri3:0.054, vcpu:2, ram:16},
+  "g4dn.xlarge": {od:0.526,  spot:0.158, ri1:0.333, ri3:0.237, vcpu:4, ram:16},
+};
+
+const DOWNSIZE = {
+  "t2.small":"t2.micro","t2.medium":"t2.small","t2.large":"t2.medium",
+  "t2.xlarge":"t2.large","t2.2xlarge":"t2.xlarge",
+  "t3.small":"t3.micro","t3.medium":"t3.small","t3.large":"t3.medium",
+  "t3.xlarge":"t3.large","t3.2xlarge":"t3.xlarge",
+  "t3a.medium":"t3a.small","t3a.large":"t3a.medium","t3a.xlarge":"t3a.large",
+  "m5.xlarge":"m5.large","m5.2xlarge":"m5.xlarge","m5.4xlarge":"m5.2xlarge",
+  "m6i.xlarge":"m6i.large","m6i.2xlarge":"m6i.xlarge",
+  "c5.xlarge":"c5.large","c5.2xlarge":"c5.xlarge","c5.4xlarge":"c5.2xlarge",
+  "c6i.xlarge":"c6i.large",
+  "r5.xlarge":"r5.large","r5.2xlarge":"r5.xlarge",
+  "r6i.large":"m6i.large",
+};
+
+// ─── COLLECTOR SCRIPT ────────────────────────────────────────────────────────
+const COLLECT_SCRIPT = `#!/bin/bash
+# EC2 Cost Playbook — Data Collector v1.0
+# Run this directly on your EC2 instance.
+# No AWS credentials needed — reads local metadata only.
+
+TOKEN=$(curl -sf -X PUT "http://169.254.169.254/latest/api/token" \\
+  -H "X-aws-ec2-metadata-token-ttl-seconds: 60" 2>/dev/null)
+META="http://169.254.169.254/latest/meta-data"
+H="-H X-aws-ec2-metadata-token:$TOKEN"
+get() { curl -sf $H "$META/$1" 2>/dev/null || echo "unknown"; }
+
+INSTANCE_ID=$(get instance-id)
+INSTANCE_TYPE=$(get instance-type)
+REGION=$(get placement/region)
+AZ=$(get placement/availability-zone)
+AMI=$(get ami-id)
+PUBLIC_IP=$(get public-ipv4)
+PRIVATE_IP=$(get local-ipv4)
+LAUNCH_TIME=$(uptime -s 2>/dev/null || echo "unknown")
+OS=$(. /etc/os-release 2>/dev/null && echo "$NAME $VERSION_ID" || echo "unknown")
+KERNEL=$(uname -r)
+
+CPU_CORES=$(nproc)
+CPU_MODEL=$(grep "model name" /proc/cpuinfo | head -1 | cut -d: -f2 | xargs)
+MEM_TOTAL=$(free -m | awk '/Mem:/{print $2}')
+MEM_USED=$(free -m  | awk '/Mem:/{print $3}')
+MEM_FREE=$(free -m  | awk '/Mem:/{print $4}')
+MEM_PCT=$(echo "scale=1; $MEM_USED * 100 / $MEM_TOTAL" | bc 2>/dev/null || echo 0)
+
+CPU_IDLE=$(top -bn2 | grep "Cpu(s)" | tail -1 | awk '{print $8}' | tr -d '%id,' 2>/dev/null || echo "")
+if [ -n "$CPU_IDLE" ]; then
+  CPU_UTIL=$(echo "100 - $CPU_IDLE" | bc 2>/dev/null || echo "unknown")
+else
+  CPU_UTIL=$(vmstat 1 2 | tail -1 | awk '{print 100-$15}' 2>/dev/null || echo "unknown")
+fi
+
+LOAD=$(cat /proc/loadavg | awk '{print $1","$2","$3}')
+
+DISK_JSON=$(df -h --output=source,size,used,avail,pcent,target 2>/dev/null | tail -n +2 | \\
+  awk '{printf "{\\"device\\":\\"%s\\",\\"size\\":\\"%s\\",\\"used\\":\\"%s\\",\\"avail\\":\\"%s\\",\\"pct\\":\\"%s\\",\\"mount\\":\\"%s\\"},", $1,$2,$3,$4,$5,$6}' | \\
+  sed 's/,$//')
+
+NET_RX=$(cat /proc/net/dev | awk 'NR>2{sum+=$2} END{printf "%.2f", sum/1024/1024}')
+NET_TX=$(cat /proc/net/dev | awk 'NR>2{sum+=$10} END{printf "%.2f", sum/1024/1024}')
+PROCS=$(ps aux --no-headers | wc -l)
+UPTIME_SEC=$(cat /proc/uptime | awk '{print int($1)}')
+
+cat <<EOF
+{
+  "collector_version": "1.0",
+  "collected_at": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
+  "instance": {
+    "id": "$INSTANCE_ID",
+    "type": "$INSTANCE_TYPE",
+    "region": "$REGION",
+    "az": "$AZ",
+    "ami": "$AMI",
+    "public_ip": "$PUBLIC_IP",
+    "private_ip": "$PRIVATE_IP",
+    "os": "$OS",
+    "kernel": "$KERNEL",
+    "launch_time": "$LAUNCH_TIME",
+    "uptime_seconds": $UPTIME_SEC
+  },
+  "cpu": {
+    "cores": $CPU_CORES,
+    "model": "$CPU_MODEL",
+    "utilization_pct": "$CPU_UTIL",
+    "load_avg": "$LOAD"
+  },
+  "memory": {
+    "total_mb": $MEM_TOTAL,
+    "used_mb": $MEM_USED,
+    "free_mb": $MEM_FREE,
+    "utilization_pct": $MEM_PCT
+  },
+  "disk": [$DISK_JSON],
+  "network": { "rx_mb": $NET_RX, "tx_mb": $NET_TX },
+  "processes": { "total": $PROCS, "top_cpu": [] }
+}
+EOF`;
+
+const SAMPLE_JSON = {
+  collector_version:"1.0",
+  collected_at:"2026-04-07T10:00:00Z",
+  instance:{id:"i-0abc1234567890",type:"t3.xlarge",region:"ap-south-1",az:"ap-south-1a",
+    ami:"ami-0abcdef1234567890",public_ip:"13.234.21.100",private_ip:"172.31.22.10",
+    os:"Amazon Linux 2",kernel:"5.10.68-62.173.amzn2.x86_64",
+    launch_time:"2026-01-01 00:00:00",uptime_seconds:8553600},
+  cpu:{cores:4,model:"Intel(R) Xeon(R) Platinum 8259CL",utilization_pct:"17",load_avg:"0.41,0.52,0.61"},
+  memory:{total_mb:16384,used_mb:4800,free_mb:11584,utilization_pct:29.3},
+  disk:[
+    {device:"/dev/xvda1",size:"100",used:"44",avail:"56",pct:"44%",mount:"/"},
+    {device:"/dev/xvdb", size:"200",used:"185",avail:"15",pct:"93%",mount:"/data"}
+  ],
+  network:{rx_mb:12450,tx_mb:8320},
+  processes:{total:87,top_cpu:[]}
+};
+
+// ─── UTILS ───────────────────────────────────────────────────────────────────
+const fmt = n => '$' + Math.abs(n).toFixed(2);
+const pct = (s,t) => ((s/t)*100).toFixed(0) + '%';
+const fmtUptime = s => {
+  const d = Math.floor(s/86400), h = Math.floor((s%86400)/3600);
+  return d + 'd ' + h + 'h';
+};
+
+const SEV = {
+  critical:{color:'#ef4444',bg:'rgba(239,68,68,0.08)',borderColor:'rgba(239,68,68,0.25)',icon:'🔴'},
+  warning: {color:'#f59e0b',bg:'rgba(245,158,11,0.08)',borderColor:'rgba(245,158,11,0.25)',icon:'🟡'},
+  info:    {color:'#3b82f6',bg:'rgba(59,130,246,0.08)',borderColor:'rgba(59,130,246,0.25)', icon:'🔵'},
+  ok:      {color:'#10b981',bg:'rgba(16,185,129,0.08)',borderColor:'rgba(16,185,129,0.25)',icon:'🟢'},
+};
+
+const GRADE_COLOR = {A:'#10b981',B:'#3b82f6',C:'#f59e0b',D:'#ef4444',F:'#7f1d1d'};
+
+// ─── PAGE NAV ─────────────────────────────────────────────────────────────────
+function showPage(id) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.step-pill').forEach(p => p.classList.remove('active'));
+  document.getElementById('page-' + id).classList.add('active');
+  document.getElementById('pill-' + id).classList.add('active');
+}
+
+// ─── TABS ─────────────────────────────────────────────────────────────────────
+let activeTab = 'findings';
+function showTab(id) {
+  document.querySelectorAll('.tab-btn').forEach((b,i) => {
+    b.classList.toggle('active', ['findings','savings','metrics'][i] === id);
+  });
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.getElementById('tab-' + id).classList.add('active');
+  activeTab = id;
+}
+
+// ─── FILTER ─────────────────────────────────────────────────────────────────
+let activeFilter = 'all';
+let lastFindings = [];
+
+function setFilter(cat) {
+  activeFilter = cat;
+  document.querySelectorAll('.filter-pill').forEach(p => {
+    p.classList.toggle('active', p.dataset.cat === cat);
+  });
+  renderFindings(lastFindings);
+}
+
+// ─── COPY SCRIPT ─────────────────────────────────────────────────────────────
+function copyScript() {
+  navigator.clipboard.writeText(COLLECT_SCRIPT).then(() => {
+    const btn = document.getElementById('copyBtn');
+    btn.textContent = '✓ Copied!';
+    btn.classList.add('copied');
+    setTimeout(() => { btn.textContent = 'Copy Script'; btn.classList.remove('copied'); }, 2500);
+  });
+}
+
+// ─── INPUT HANDLING ──────────────────────────────────────────────────────────
+function onInput() {
+  const val = document.getElementById('jsonInput').value;
+  const cc = document.getElementById('charCount');
+  const btn = document.getElementById('analyseBtn');
+  const err = document.getElementById('errorBox');
+  err.style.display = 'none';
+  if (val.trim()) {
+    cc.textContent = '✓ ' + val.length + ' chars';
+    btn.disabled = false;
+  } else {
+    cc.textContent = '';
+    btn.disabled = true;
+  }
+}
+
+function loadSample() {
+  document.getElementById('jsonInput').value = JSON.stringify(SAMPLE_JSON, null, 2);
+  onInput();
+  document.getElementById('errorBox').style.display = 'none';
+  document.getElementById('results').style.display = 'none';
+}
+
+// ─── RULE ENGINE ─────────────────────────────────────────────────────────────
+function runPlaybook(data) {
+  const inst  = data.instance  || {};
+  const cpu   = data.cpu       || {};
+  const mem   = data.memory    || {};
+  const disk  = data.disk      || [];
+  const net   = data.network   || {};
+  const procs = data.processes || {};
+
+  const itype   = inst.type || 't3.medium';
+  const p       = PRICING[itype] || PRICING['t3.medium'];
+  const hrs     = 730;
+  const curMo   = p.od   * hrs;
+  const spotMo  = p.spot * hrs;
+  const ri1Mo   = p.ri1  * hrs;
+  const ri3Mo   = p.ri3  * hrs;
+  const dsize   = DOWNSIZE[itype];
+  const dsMo    = dsize ? PRICING[dsize].od * hrs : curMo;
+
+  const cpuPct  = parseFloat(cpu.utilization_pct)  || 0;
+  const memPct  = parseFloat(mem.utilization_pct)  || 0;
+  const memUsed = mem.used_mb  || 0;
+  const memTotal= mem.total_mb || 1;
+  const upSec   = inst.uptime_seconds || 0;
+  const upDays  = Math.floor(upSec / 86400);
+  const procCnt = procs.total || 0;
+
+  const diskHigh = disk.filter(d => parseInt(d.pct) >= 80);
+  const diskCrit = disk.filter(d => parseInt(d.pct) >= 90);
+  const totalDiskGB = disk.reduce((s,d) => s + (parseFloat(d.size)||0), 0);
+
+  const rxMB = parseFloat(net.rx_mb) || 0;
+  const txMB = parseFloat(net.tx_mb) || 0;
+
+  // Grade
+  let score = 100;
+  if (cpuPct  < 20) score -= 30; else if (cpuPct  < 40) score -= 15;
+  if (memPct  < 30) score -= 20; else if (memPct  < 50) score -= 10;
+  if (diskCrit.length) score -= 15; else if (diskHigh.length) score -= 8;
+  if (upDays  > 180) score -= 10;
+  if (procCnt > 200) score -= 5;
+  score = Math.max(0, score);
+  const grade = score>=85?'A':score>=70?'B':score>=50?'C':score>=35?'D':'F';
+
+  const findings = [];
+
+  // CPU
+  if (cpuPct < 10) {
+    findings.push({severity:'critical',category:'compute',
+      title:'Severely Under-utilized CPU',
+      detail:`CPU averaging only ${cpuPct}% — instance is idle. You're paying for compute you don't use.`,
+      action: dsize ? `Rightsize immediately to ${dsize}. Save ${fmt(curMo-dsMo)}/month.`
+                    : 'Consider the smallest instance type that fits your workload.',
+      saving: curMo-dsMo, effort:'low'});
+  } else if (cpuPct < 30) {
+    findings.push({severity:'warning',category:'compute',
+      title:'Low CPU Utilization',
+      detail:`CPU at ${cpuPct}% avg. AWS recommends targeting 40–80% for cost efficiency.`,
+      action: dsize ? `Consider rightsizing to ${dsize}. Potential saving: ${fmt(curMo-dsMo)}/month.`
+                    : 'Monitor for 2 weeks then evaluate smaller instance.',
+      saving: curMo-dsMo, effort:'low'});
+  } else if (cpuPct > 85) {
+    findings.push({severity:'warning',category:'compute',
+      title:'High CPU — Risk of Throttling',
+      detail:`CPU at ${cpuPct}%. Sustained high utilization can cause latency spikes.`,
+      action:'Consider scaling up or enabling horizontal auto-scaling.',
+      saving:0, effort:'medium'});
+  } else {
+    findings.push({severity:'ok',category:'compute',
+      title:'CPU Utilization is Healthy',
+      detail:`CPU at ${cpuPct}% — within the optimal 30–80% range. No rightsizing needed now.`,
+      action:'Continue monitoring weekly via CloudWatch.',
+      saving:0, effort:'low'});
+  }
+
+  // Memory
+  if (memPct < 25) {
+    findings.push({severity:'warning',category:'compute',
+      title:'Memory Over-Provisioned',
+      detail:`Only ${memPct}% of ${(memTotal/1024).toFixed(1)} GB RAM used (${memUsed} MB). Excess memory is idle cost.`,
+      action: dsize ? `Rightsize to ${dsize} which has ${PRICING[dsize]?.ram||'less'} GB RAM.`
+                    : 'Evaluate a memory-optimized instance with less RAM.',
+      saving: curMo-dsMo, effort:'low'});
+  } else if (memPct > 85) {
+    findings.push({severity:'critical',category:'compute',
+      title:'Memory Pressure Detected',
+      detail:`${memPct}% memory used (${memUsed}/${memTotal} MB). Risk of OOM kills.`,
+      action:'Upgrade memory or enable swap. Check top memory processes immediately.',
+      saving:0, effort:'medium'});
+  }
+
+  // Disk
+  diskCrit.forEach(d => {
+    findings.push({severity:'critical',category:'storage',
+      title:`Disk Critical: ${d.mount}`,
+      detail:`${d.pct} used on ${d.mount} (${d.used}/${d.size}). Risk of write failures.`,
+      action:'Expand EBS volume now via AWS Console — zero downtime on gp2/gp3.',
+      saving:0, effort:'low'});
+  });
+  diskHigh.filter(d => parseInt(d.pct) < 90).forEach(d => {
+    findings.push({severity:'warning',category:'storage',
+      title:`Disk High: ${d.mount}`,
+      detail:`${d.pct} used on ${d.mount} (${d.used}/${d.size}). Plan expansion before 90%.`,
+      action:'Set a CloudWatch disk alarm at 85%. Schedule cleanup or EBS expansion.',
+      saving:0, effort:'low'});
+  });
+
+  findings.push({severity:'info',category:'storage',
+    title:'Migrate EBS gp2 → gp3',
+    detail:'gp3 volumes offer 20% lower cost and 3× baseline IOPS vs gp2 with no downtime.',
+    action:`Run: aws ec2 modify-volume --volume-type gp3 --volume-id <your-vol-id>. Est. saving: ~${fmt(totalDiskGB*0.01*0.2)}/month.`,
+    saving: totalDiskGB*0.01*0.2, effort:'low'});
+
+  findings.push({severity:'info',category:'billing',
+    title:'Switch to Spot (if fault-tolerant)',
+    detail:`Spot instances for ${itype} cost ${fmt(spotMo)}/month vs ${fmt(curMo)} on-demand — up to ${pct(curMo-spotMo,curMo)} cheaper.`,
+    action:'Use Spot for dev/test, batch jobs, or stateless workers.',
+    saving: curMo-spotMo, effort:'medium'});
+
+  findings.push({severity:'info',category:'billing',
+    title:'Reserved Instance — 1 Year',
+    detail:`Commit to 1-year RI and pay ${fmt(ri1Mo)}/month — saving ${fmt(curMo-ri1Mo)}/month (${pct(curMo-ri1Mo,curMo)} off).`,
+    action:'Purchase in AWS Console → EC2 → Reserved Instances. No Upfront for flexibility.',
+    saving: curMo-ri1Mo, effort:'low'});
+
+  findings.push({severity:'info',category:'billing',
+    title:'Reserved Instance — 3 Year',
+    detail:`Maximum savings: ${fmt(ri3Mo)}/month — that's ${fmt((curMo-ri3Mo)*36)} saved over 3 years.`,
+    action:'Best for stable, long-running workloads.',
+    saving: curMo-ri3Mo, effort:'low'});
+
+  if (upDays > 30) {
+    findings.push({severity:'warning',category:'scheduling',
+      title:`Instance Running ${upDays} Days Continuously`,
+      detail:`No reboots in ${upDays} days. If this is dev/test, scheduled stop/start could save significantly.`,
+      action:'Use AWS Instance Scheduler or Lambda to stop dev instances 16hrs/day. Save ~66% on compute.',
+      saving: curMo*0.66, effort:'medium'});
+  }
+
+  if (procCnt > 150) {
+    findings.push({severity:'info',category:'compute',
+      title:`${procCnt} Running Processes`,
+      detail:'High process count can cause CPU context-switching overhead.',
+      action:'Review with: ps aux --sort=-%cpu | head -20. Kill unnecessary services.',
+      saving:0, effort:'medium'});
+  }
+
+  if (txMB > rxMB*5 && txMB > 1000) {
+    findings.push({severity:'info',category:'network',
+      title:'High Egress Detected',
+      detail:`TX ${txMB.toFixed(0)} MB vs RX ${rxMB.toFixed(0)} MB — heavy outbound traffic.`,
+      action:'Review data transfer costs. Use CloudFront CDN for static content.',
+      saving:0, effort:'medium'});
+  }
+
+  const topSaving = Math.max(curMo-spotMo, curMo-ri3Mo, dsize ? curMo-dsMo : 0);
+  const isOver = cpuPct < 30 && memPct < 45;
+
+  return {
+    grade, score, itype, p,
+    curMo, spotMo, ri1Mo, ri3Mo, dsMo, dsize,
+    cpuPct, memPct, memUsed, memTotal, upDays, procCnt,
+    diskHigh, diskCrit, totalDiskGB, rxMB, txMB,
+    topSaving, isOver, findings,
+    inst, cpu, mem, disk, net,
+  };
+}
+
+// ─── RENDER ───────────────────────────────────────────────────────────────────
+function renderResults(r) {
+  // Grade
+  const gc = GRADE_COLOR[r.grade];
+  const gb = document.getElementById('gradeBox');
+  gb.style.background = gc + '18';
+  gb.style.border = '2px solid ' + gc;
+  document.getElementById('gradeLetter').textContent = r.grade;
+  document.getElementById('gradeLetter').style.color = gc;
+
+  // Summary
+  document.getElementById('instTitle').textContent =
+    (r.inst.id||'—') + ' · ' + r.itype + ' · ' + (r.inst.region||'—');
+  document.getElementById('instSub').textContent =
+    (r.inst.os||'—') + ' | Up ' + fmtUptime(r.inst.uptime_seconds||0) +
+    ' | CPU ' + r.cpuPct + '% | Mem ' + r.memPct + '%';
+
+  const badges = document.getElementById('instBadges');
+  const crit = r.findings.filter(f=>f.severity==='critical').length;
+  const warn = r.findings.filter(f=>f.severity==='warning').length;
+  badges.innerHTML = '';
+  if (crit) badges.innerHTML += `<span class="badge badge-red">🔴 ${crit} CRITICAL</span>`;
+  if (warn) badges.innerHTML += `<span class="badge badge-amber">🟡 ${warn} WARNINGS</span>`;
+  badges.innerHTML += `<span class="badge badge-green">${r.findings.length} findings</span>`;
+
+  document.getElementById('statCurrent').textContent = fmt(r.curMo);
+  document.getElementById('statSave').textContent = fmt(r.topSaving);
+  document.getElementById('statYear').textContent = fmt(r.topSaving*12);
+
+  // Snapshot
+  const sg = document.getElementById('snapshotGrid');
+  const snapItems = [
+    {label:'⚡ CPU Util',   val:r.cpuPct+'%',      warn:r.cpuPct<30},
+    {label:'🧠 Mem Util',   val:r.memPct+'%',      warn:r.memPct<40},
+    {label:'🐧 OS',         val:(r.inst.os||'—').split(' ').slice(0,2).join(' '), warn:false},
+    {label:'⏱ Uptime',     val:fmtUptime(r.inst.uptime_seconds||0), warn:false},
+  ];
+  sg.innerHTML = snapItems.map(s => `
+    <div class="snap-card ${s.warn?'warn':''}">
+      <div class="snap-label">${s.label}</div>
+      <div class="snap-val" style="color:${s.warn?'#ef4444':'#e2e8f0'}">${s.val}</div>
+      ${s.warn ? '<div class="snap-warn">⚠ Under-utilised</div>' : ''}
+    </div>`).join('');
+
+  // Filter pills
+  const filterRow = document.getElementById('filterRow');
+  const cats = ['all','compute','storage','billing','scheduling','network'];
+  filterRow.innerHTML = cats.map(c =>
+    `<button class="filter-pill ${c==='all'?'active':''}" data-cat="${c}" onclick="setFilter('${c}')">${c}</button>`
+  ).join('');
+  activeFilter = 'all';
+
+  // Findings
+  lastFindings = r.findings;
+  renderFindings(r.findings);
+
+  // Scenarios
+  const scenarios = [
+    {label:'On-Demand (current)', mo:r.curMo,  save:0,             c:'#ef4444', note:'Pay per hour, no commitment'},
+    {label:'Spot Instance',        mo:r.spotMo, save:r.curMo-r.spotMo, c:'#10b981', note:'Interruptible — best for batch/dev'},
+    {label:'Reserved · 1 Year',    mo:r.ri1Mo,  save:r.curMo-r.ri1Mo,  c:'#3b82f6', note:'No Upfront RI, steady workload'},
+    {label:'Reserved · 3 Year',    mo:r.ri3Mo,  save:r.curMo-r.ri3Mo,  c:'#8b5cf6', note:'Maximum long-term savings'},
+  ];
+  if (r.dsize) scenarios.push(
+    {label:`Rightsize → ${r.dsize}`, mo:r.dsMo, save:r.curMo-r.dsMo, c:'#f59e0b', note:'Downsize on-demand, no commitment'}
+  );
+
+  document.getElementById('scenariosList').innerHTML = scenarios.map(s => {
+    const barW = Math.min(100, (s.save/r.curMo)*100);
+    return `
+      <div class="scenario">
+        <div class="scenario-header">
+          <div>
+            <div class="scenario-name">${s.label}</div>
+            <div class="scenario-note">${s.note}</div>
+          </div>
+          <div class="scenario-right">
+            <div class="scenario-price" style="color:${s.c}">${fmt(s.mo)}/mo</div>
+            ${s.save > 0 ? `<div class="scenario-save">Save ${fmt(s.save)} (${pct(s.save,r.curMo)} off)</div>` : ''}
+          </div>
+        </div>
+        <div class="bar-track">
+          <div class="bar-fill" style="width:${100-barW}%;background:${s.c}"></div>
+        </div>
+      </div>`;
+  }).join('');
+
+  // Annual
+  document.getElementById('annualList').innerHTML = [
+    {label:'On-Demand (12mo)', val:r.curMo*12,  c:'#ef4444'},
+    {label:'Spot (12mo)',       val:r.spotMo*12, c:'#10b981'},
+    {label:'Reserved 1yr',      val:r.ri1Mo*12,  c:'#3b82f6'},
+    {label:'Reserved 3yr',      val:r.ri3Mo*12,  c:'#8b5cf6'},
+  ].map(x => `
+    <div style="display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid #1a2235;font-size:12px;">
+      <span style="color:#94a3b8">${x.label}</span>
+      <span style="font-weight:700;color:${x.c}">${fmt(x.val)}</span>
+    </div>`).join('');
+  document.getElementById('annualMax').textContent = fmt(r.topSaving*12);
+
+  // Quick wins
+  const qw = r.findings.filter(f => f.effort==='low' && f.saving>0);
+  document.getElementById('quickWins').innerHTML = qw.length
+    ? qw.map(f => `
+        <div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #1a2235;font-size:11px;">
+          <span style="color:#94a3b8">${f.title}</span>
+          <span style="color:#10b981;font-weight:700">${fmt(f.saving)}/mo</span>
+        </div>`).join('')
+    : '<div style="color:#4b6080;font-size:11px;padding:10px 0">No low-effort wins found.</div>';
+
+  // Metrics - Compute
+  const metricRows = [
+    {label:'Instance Type',   val:r.itype},
+    {label:'vCPU',            val:(r.cpu.cores||'—') + ' cores'},
+    {label:'CPU Utilization', val:r.cpuPct+'%', bar:r.cpuPct, barColor:r.cpuPct<30?'#ef4444':r.cpuPct>80?'#f59e0b':'#10b981'},
+    {label:'Load Avg',        val:r.cpu.load_avg||'—'},
+    {label:'Memory Total',    val:(r.memTotal/1024).toFixed(1)+' GB'},
+    {label:'Memory Used',     val:(r.memUsed/1024).toFixed(1)+' GB ('+r.memPct+'%)', bar:r.memPct, barColor:r.memPct>85?'#ef4444':r.memPct>60?'#f59e0b':'#3b82f6'},
+    {label:'Processes',       val:r.procCnt},
+    {label:'Uptime',          val:fmtUptime(r.inst.uptime_seconds||0)},
+  ];
+  document.getElementById('metricCompute').innerHTML = metricRows.map(m => `
+    <div class="metric">
+      <div class="metric-row">
+        <span class="metric-label">${m.label}</span>
+        <span class="metric-val">${m.val}</span>
+      </div>
+      ${m.bar !== undefined ? `
+        <div class="metric-bar">
+          <div class="metric-bar-fill" style="width:${Math.min(100,m.bar)}%;background:${m.barColor}"></div>
+        </div>` : ''}
+    </div>`).join('');
+
+  // Metrics - Disk
+  document.getElementById('metricDisk').innerHTML = r.disk.map(d => {
+    const p = parseInt(d.pct);
+    const c = p>=90?'#ef4444':p>=80?'#f59e0b':'#10b981';
+    return `
+      <div class="disk-item">
+        <div class="disk-row">
+          <span style="color:#94a3b8">${d.mount}</span>
+          <span style="color:${c};font-weight:700">${d.pct} (${d.used}/${d.size} GB)</span>
+        </div>
+        <div class="bar-track">
+          <div class="bar-fill" style="width:${d.pct};background:${c}"></div>
+        </div>
+      </div>`;
+  }).join('') || '<div style="color:#4b6080;font-size:11px">No disk data</div>';
+
+  // Metrics - Network
+  document.getElementById('metricNetwork').innerHTML = [
+    {label:'RX Total', val:r.rxMB.toFixed(0)+' MB'},
+    {label:'TX Total', val:r.txMB.toFixed(0)+' MB'},
+    {label:'TX:RX Ratio', val:r.rxMB>0?(r.txMB/r.rxMB).toFixed(1)+'x':'—'},
+  ].map(m => `
+    <div class="metric">
+      <div class="metric-row">
+        <span class="metric-label">${m.label}</span>
+        <span class="metric-val">${m.val}</span>
+      </div>
+    </div>`).join('');
+
+  // Metrics - Instance
+  document.getElementById('metricInstance').innerHTML = [
+    {label:'Instance ID', val:r.inst.id||'—'},
+    {label:'Region / AZ', val:(r.inst.region||'—')+' / '+(r.inst.az||'—')},
+    {label:'OS',          val:r.inst.os||'—'},
+    {label:'Kernel',      val:r.inst.kernel||'—'},
+    {label:'AMI',         val:r.inst.ami||'—'},
+  ].map(m => `
+    <div class="metric">
+      <div class="metric-row">
+        <span class="metric-label">${m.label}</span>
+        <span class="metric-val" style="font-size:10px;word-break:break-all">${m.val}</span>
+      </div>
+    </div>`).join('');
+
+  // Over-provisioned alert
+  const oa = document.getElementById('overAlert');
+  if (r.isOver) {
+    oa.style.display = 'flex';
+    document.getElementById('overAlertBody').innerHTML =
+      `CPU avg <strong>${r.cpuPct}%</strong> and Memory <strong>${r.memPct}%</strong> — both below optimal.` +
+      (r.dsize ? ` Rightsize ${r.itype} → ${r.dsize} saves ${fmt(r.curMo-r.dsMo)}/month with no workload impact.` : '');
+  } else {
+    oa.style.display = 'none';
+  }
+
+  document.getElementById('results').style.display = 'block';
+}
+
+function renderFindings(findings) {
+  const list = document.getElementById('findingsList');
+  const filtered = activeFilter === 'all' ? findings : findings.filter(f => f.category === activeFilter);
+
+  if (!filtered.length) {
+    list.innerHTML = '<div class="no-findings">No findings in this category.</div>';
+    return;
+  }
+
+  list.innerHTML = filtered.map(f => {
+    const s = SEV[f.severity];
+    const effortColor = f.effort==='low'?'#10b981':f.effort==='medium'?'#f59e0b':'#ef4444';
+    return `
+      <div class="finding" style="background:${s.bg};border-left-color:${s.color};border-color:${s.borderColor};border-left-width:3px">
+        <div class="finding-header">
+          <div class="finding-title-row">
+            <span>${s.icon}</span>
+            <span class="finding-title">${f.title}</span>
+          </div>
+          <div class="finding-tags">
+            <span class="tag" style="background:rgba(59,130,246,0.15);border:1px solid rgba(59,130,246,0.4);color:#3b82f6">${f.category}</span>
+            <span class="tag" style="background:${effortColor}18;border:1px solid ${effortColor}44;color:${effortColor}">${f.effort} effort</span>
+          </div>
+        </div>
+        <div class="finding-detail">${f.detail}</div>
+        <div class="finding-action">
+          <div>
+            <div class="action-label">ACTION</div>
+            <div class="action-text">${f.action}</div>
+          </div>
+          ${f.saving > 0 ? `<div class="action-saving">${fmt(f.saving)}/mo</div>` : ''}
+        </div>
+      </div>`;
+  }).join('');
+}
+
+// ─── RUN ANALYSIS ────────────────────────────────────────────────────────────
+function runAnalysis() {
+  const raw = document.getElementById('jsonInput').value.trim();
+  const errBox = document.getElementById('errorBox');
+  errBox.style.display = 'none';
+  document.getElementById('results').style.display = 'none';
+
+  let data;
+  try {
+    data = JSON.parse(raw);
+  } catch(e) {
+    errBox.textContent = '⚠ Invalid JSON — make sure you copied the full script output.';
+    errBox.style.display = 'block';
+    return;
+  }
+
+  const r = runPlaybook(data);
+  renderResults(r);
+  showTab('findings');
+  document.getElementById('results').scrollIntoView({behavior:'smooth', block:'start'});
+}
+
+// ─── INIT ─────────────────────────────────────────────────────────────────────
+document.getElementById('scriptContent').textContent = COLLECT_SCRIPT;
+</script>
+</body>
+</html>
